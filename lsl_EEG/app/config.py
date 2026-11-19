@@ -28,6 +28,13 @@ def stream_type() -> str:
     return os.environ.get("LSL_STREAM_TYPE", "EEG")
 
 
+def wavelet_denoising_enabled() -> bool:
+    """Return the initial db2 state; the realtime page can change it later."""
+    return os.environ.get("EEG_DB2_DENOISE", "false").strip().lower() not in {
+        "0", "false", "no", "off",
+    }
+
+
 def auth_data_dir() -> Path:
     """Directory containing portable authentication CSV files."""
     configured = os.environ.get("AUTH_DATA_DIR")

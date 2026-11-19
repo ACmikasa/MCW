@@ -32,7 +32,16 @@ from acquisition.lsl_receiver import LSLReceiver
 from api.auth_api import SESSION_COOKIE, build_auth_router
 from api.offline_api import build_offline_router
 from api.system_api import build_system_router
-from app.config import SYSTEM_DATA_DIR, UPLOAD_DIR, WEB_DIR, auth_data_dir, session_hours, stream_name, stream_type
+from app.config import (
+    SYSTEM_DATA_DIR,
+    UPLOAD_DIR,
+    WEB_DIR,
+    auth_data_dir,
+    session_hours,
+    stream_name,
+    stream_type,
+    wavelet_denoising_enabled,
+)
 from app.realtime_stream import sse_event
 from services.auth_service import AuthService
 from services.data_service import DataService
@@ -40,7 +49,11 @@ from services.history_service import HistoryService
 from services.navigation_service import NavigationService
 
 
-receiver = LSLReceiver(stream_name=stream_name(), stream_type=stream_type())
+receiver = LSLReceiver(
+    stream_name=stream_name(),
+    stream_type=stream_type(),
+    wavelet_denoising=wavelet_denoising_enabled(),
+)
 auth_service = AuthService(auth_data_dir(), session_hours())
 navigation_service = NavigationService(SYSTEM_DATA_DIR)
 data_service = DataService(UPLOAD_DIR, SYSTEM_DATA_DIR)
@@ -196,6 +209,8 @@ def state_message() -> dict:
         "wheelchair_enabled": False,
         "has_calibration": False,
         "source": "lsl",
+        "wavelet_denoising": status["wavelet_denoising"],
+        "wavelet_band_hz": status["wavelet_band_hz"],
         "error": status["error"],
     }
 
@@ -303,6 +318,15 @@ async def handle_command(websocket: WebSocket, message: dict, user: dict) -> Non
         history_service.stop(user["id"], receiver.status(), "interrupted")
         receiver.disconnect()
         await websocket.send_json({"type": "disconnect_result", "success": True})
+    elif command == "set_wavelet_denoising":
+        enabled = receiver.set_wavelet_denoising(bool(message.get("enabled", False)))
+        await websocket.send_json({
+            "type": "wavelet_denoising_result",
+            "success": True,
+            "enabled": enabled,
+            "wavelet": "db2",
+            "band_hz": receiver.status()["wavelet_band_hz"],
+        })
     elif command == "arduino_list_ports":
         await websocket.send_json({"type": "arduino_ports", "ports": []})
     elif command in {"wheelchair_enable", "wheelchair_disable"}:
@@ -328,7 +352,8 @@ async def websocket_endpoint(websocket: WebSocket):
             status = receiver.status()
             state_signature = (
                 status["connected"], status["streaming"], status["name"],
-                status["sampling_rate"], status["num_channels"], status["error"],
+                status["sampling_rate"], status["num_channels"],
+                status["wavelet_denoising"], status["error"],
             )
             if state_signature != last_state_signature:
                 await websocket.send_json(state_message())

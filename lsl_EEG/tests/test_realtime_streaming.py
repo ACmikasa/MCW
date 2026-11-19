@@ -38,6 +38,17 @@ class RealtimeStreamingTests(unittest.TestCase):
         self.assertIn('"label":"脑电"', encoded)
         self.assertTrue(encoded.endswith("\n\n"))
 
+    def test_wavelet_denoising_can_be_toggled_at_runtime(self) -> None:
+        receiver = LSLReceiver(wavelet_denoising=False)
+
+        self.assertFalse(receiver.status()["wavelet_denoising"])
+        self.assertTrue(receiver.set_wavelet_denoising(True))
+        self.assertTrue(receiver.status()["wavelet_denoising"])
+        self.assertIsNotNone(receiver._wavelet_denoiser)
+        self.assertFalse(receiver.set_wavelet_denoising(False))
+        self.assertFalse(receiver.status()["wavelet_denoising"])
+        self.assertIsNone(receiver._wavelet_denoiser)
+
 
 if __name__ == "__main__":
     unittest.main()

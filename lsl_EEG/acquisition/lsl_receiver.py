@@ -11,6 +11,8 @@ from typing import Optional
 import numpy as np
 from pylsl import StreamInlet, resolve_streams
 
+from processing.wavelet_denoising import StreamingDB2Denoiser, db2_nominal_band_hz
+
 DEFAULT_CHANNEL_LABELS = [
     "Fp1", "Fp2", "F4", "Fz", "F3", "T7", "C3", "Cz",
     "C4", "T8", "P4", "Pz", "P3", "O1", "Oz", "O2",
@@ -27,7 +29,12 @@ DISCOVERY_INTERVAL_SECONDS = 0.25
 class LSLReceiver:
     """Discover one LSL EEG stream and keep its chunks in a bounded buffer."""
 
-    def __init__(self, stream_name: Optional[str] = None, stream_type: str = "EEG"):
+    def __init__(
+        self,
+        stream_name: Optional[str] = None,
+        stream_type: str = "EEG",
+        wavelet_denoising: bool = False,
+    ):
         self.stream_name = stream_name
         self.stream_type = stream_type
         self.inlet: Optional[StreamInlet] = None
@@ -42,12 +49,15 @@ class LSLReceiver:
         self.total_samples = 0
         self.dropped_samples = 0
         self.started_at = time.time()
+        self.wavelet_denoising = bool(wavelet_denoising)
+        self._wavelet_denoiser: Optional[StreamingDB2Denoiser] = None
 
         # Each item is (sequence, channel-major data, timestamps, first sample index).
         self._chunks = deque()
         self._buffered_samples = 0
         self._sequence = 0
         self._lock = threading.Lock()
+        self._denoiser_lock = threading.Lock()
         self._lifecycle_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -89,6 +99,22 @@ class LSLReceiver:
             self._buffered_samples = 0
             self.streaming = True
             self.started_at = time.time()
+        with self._denoiser_lock:
+            if self._wavelet_denoiser is not None:
+                self._wavelet_denoiser.reset()
+
+    def set_wavelet_denoising(self, enabled: bool) -> bool:
+        """Switch realtime db2 processing and reset its rolling history safely."""
+        enabled = bool(enabled)
+        with self._denoiser_lock:
+            with self._lock:
+                self.wavelet_denoising = enabled
+                sample_rate = self.sample_rate
+                channel_count = self.channel_count
+            self._wavelet_denoiser = (
+                StreamingDB2Denoiser(sample_rate, channel_count) if enabled else None
+            )
+        return enabled
 
     def disconnect(self) -> None:
         with self._lifecycle_lock:
@@ -106,6 +132,8 @@ class LSLReceiver:
             self.error = ""
             self._chunks.clear()
             self._buffered_samples = 0
+        with self._denoiser_lock:
+            self._wavelet_denoiser = None
 
         if inlet is not None:
             try:
@@ -134,6 +162,13 @@ class LSLReceiver:
                 "dropped_samples": self.dropped_samples,
                 "buffered_samples": self._buffered_samples,
                 "sequence": self._sequence,
+                "wavelet_denoising": self.wavelet_denoising,
+                "wavelet": "db2" if self.wavelet_denoising else "off",
+                "wavelet_band_hz": (
+                    db2_nominal_band_hz(self.sample_rate)
+                    if self.wavelet_denoising
+                    else None
+                ),
                 "error": self.error,
             }
 
@@ -218,21 +253,28 @@ class LSLReceiver:
         channel_count = min(int(info.channel_count()), MAX_CHANNELS)
         nominal_rate = float(info.nominal_srate())
 
-        with self._lock:
-            self.inlet = inlet
-            self.name = info.name()
-            self.source_id = info.source_id()
-            self.sample_rate = nominal_rate if nominal_rate > 0 else 500.0
-            self.channel_count = channel_count
-            self.channel_labels = self._read_channel_labels(info, channel_count)
-            self.connected = True
-            self.error = ""
-            self.total_samples = 0
-            self.dropped_samples = 0
-            self.started_at = time.time()
-            self._chunks.clear()
-            self._buffered_samples = 0
-            self._sequence = 0
+        with self._denoiser_lock:
+            with self._lock:
+                self.inlet = inlet
+                self.name = info.name()
+                self.source_id = info.source_id()
+                self.sample_rate = nominal_rate if nominal_rate > 0 else 500.0
+                self.channel_count = channel_count
+                self.channel_labels = self._read_channel_labels(info, channel_count)
+                self.connected = True
+                self.error = ""
+                self.total_samples = 0
+                self.dropped_samples = 0
+                self.started_at = time.time()
+                self._chunks.clear()
+                self._buffered_samples = 0
+                self._sequence = 0
+                wavelet_denoising = self.wavelet_denoising
+            self._wavelet_denoiser = (
+                StreamingDB2Denoiser(self.sample_rate, self.channel_count)
+                if wavelet_denoising
+                else None
+            )
 
         print(
             f"[LSL] 已连接：{self.name} | {self.channel_count} 通道 | "
@@ -277,6 +319,9 @@ class LSLReceiver:
                     continue
                 sample_major = sample_major[:, : self.channel_count]
                 channel_major = sample_major.T
+                with self._denoiser_lock:
+                    if self._wavelet_denoiser is not None:
+                        channel_major = self._wavelet_denoiser.process(channel_major)
                 timestamps_array = np.asarray(timestamps, dtype=np.float64)
 
                 if timestamps_array.size != sample_major.shape[0]:
