@@ -1,4 +1,4 @@
-const { chromium } = require('C:/Users/23563/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -17,33 +17,35 @@ const assert = require('assert');
         });
         await page.goto('http://eeg.test/');
         await page.waitForSelector('.eeg-channel');
-        const handle = page.locator('[data-resize-channel="0"]');
-        assert.strictEqual(await handle.count(), 1, 'each channel needs a resize handle');
-        const first = page.locator('.eeg-channel').nth(0);
-        const second = page.locator('.eeg-channel').nth(1);
-        const h0 = (await first.boundingBox()).height;
-        const h1 = (await second.boundingBox()).height;
-        const box = await handle.boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 80, { steps: 5 });
-        await page.mouse.up();
-        assert((await first.boundingBox()).height >= h0 + 75, 'drag must enlarge only the selected channel');
-        assert.strictEqual((await second.boundingBox()).height, h1, 'neighbor channel height must stay unchanged');
-        const canvas = await page.locator('#canvas-ch0').evaluate(el => ({ height: el.height, css: el.getBoundingClientRect().height }));
+        assert.deepStrictEqual(
+            await page.locator('#channel-select option:checked').evaluateAll(options => options.map(option => option.textContent)),
+            ['C4', 'O1', 'Oz', 'O2'],
+            'fatigue view defaults to the four requested channels'
+        );
+        assert.strictEqual(await page.locator('#vert-scale').inputValue(), '500', 'default range is 500 uV');
+        for (const type of ['highpass', 'lowpass', 'notch']) {
+            assert.strictEqual(await page.locator(`#filter-${type}`).getAttribute('aria-pressed'), 'true', `${type} filter defaults on`);
+        }
+        const channelBox = await page.locator('#eeg-channels').boundingBox();
+        const initialHeights = await page.locator('.eeg-channel').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
+        assert.strictEqual(initialHeights.length, 4);
+        assert(Math.max(...initialHeights) - Math.min(...initialHeights) <= 1, 'four channels must have equal heights');
+        assert(Math.abs(initialHeights.reduce((sum, height) => sum + height, 0) - channelBox.height) <= 2, 'channels fill the complete channel container');
+        const canvas = await page.locator('#canvas-ch8').evaluate(el => ({ height: el.height, css: el.getBoundingClientRect().height }));
         assert(Math.abs(canvas.height - canvas.css * 2) <= 2, 'canvas resolution follows row height');
-        await handle.focus();
-        await page.keyboard.press('ArrowDown');
-        const resizedHeight = (await first.boundingBox()).height;
-        assert(resizedHeight >= h0 + 85, 'keyboard resize works');
-        await page.locator('#channel-select').selectOption(['1']);
-        assert.strictEqual(await page.locator('#channel-row-0').count(), 0, 'unselected channel is hidden');
-        await page.locator('#channel-select').selectOption(['0', '1']);
-        assert.strictEqual((await page.locator('#channel-row-0').boundingBox()).height, resizedHeight, 'height survives channel selection');
+        await page.locator('#channel-select').selectOption(['8', '13']);
+        await page.waitForTimeout(100);
+        const twoHeights = await page.locator('.eeg-channel').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
+        assert.strictEqual(twoHeights.length, 2);
+        assert(Math.max(...twoHeights) - Math.min(...twoHeights) <= 1, 'selected channels are automatically rebalanced');
+        assert(Math.abs(twoHeights[0] * 2 - channelBox.height) <= 2, 'two channels each occupy half of the container');
+        for (const type of ['highpass', 'lowpass', 'notch']) {
+            await page.locator(`#filter-${type}`).click();
+        }
         await page.evaluate(() => window.__socket.onmessage({ data: JSON.stringify({ type: 'data', eeg: Array.from({ length: 16 }, () => [1, 2]), timestamps: [0, 0.008], stats: { total_samples: 2, dropped_packets: 0 } }) }));
         await page.waitForTimeout(300);
-        assert.match(await page.locator('#status-ch0').textContent(), /0\.50 uVrms/, 'resized channel still processes and displays data');
+        assert.match(await page.locator('#status-ch8').textContent(), /0\.50 uVrms/, 'resized channel still processes and displays data');
         assert.deepStrictEqual(errors, []);
-        console.log('PASS: per-channel mouse and keyboard resize, neighbor unchanged, canvas resolution updated');
+        console.log('PASS: visible channels evenly fill the channel container and canvas resolution follows layout');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -4,13 +4,13 @@
 
 ## 快速启动
 
-在项目根目录执行：
+在仓库根目录执行（Windows PowerShell）：
 
 ```powershell
-cd D:\脑电设备（zong）\MCW-main
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r lsl_EEG\requirements.txt
 cd lsl_EEG
-..\.venv\Scripts\python.exe lsl_backend.py
+..\.venv\Scripts\python.exe run_dev.py
 ```
 
 浏览器打开：
@@ -126,7 +126,7 @@ LSL_STREAM_TYPE=EEG
 LSL 数据源
    ↓
 acquisition/lsl_receiver.py
-   ↓ db2 小波重构（保留 A11 与 D11 至 D5，500 Hz 时按参考脚本标注约 0–20.8 Hz）
+   ↓ 可选 db2 小波重构（保留 A11 与 D11 至 D5）
    ↓
 app/main.py 的 /api/realtime/events（SSE 数据帧）
    ↓
@@ -137,11 +137,25 @@ web/frontend.html
 
 `LSLReceiver` 负责接入、db2 去噪和缓冲，不负责疲劳评分、模型推理或页面逻辑。
 
-实时监测页提供“db2 小波去噪”开关，默认关闭，点击后立即作用于后端收到的实时波形。
-实时处理中直接重构 A4，等价于重构 A11 与 D11 至 D5 的总和。
-标注频率由采样率换算。小波频带互有重叠，低频漂移和直流分量也会保留。
+实时监测页默认显示 C4、O1、O2、Oz，通道选项会匹配 LSL 提供的标签。可见通道均分绘图区，默认纵轴范围为 ±500 µV。
+前端显示滤波默认开启 0.3 Hz 高通、60 Hz 低通与 50 Hz 陷波，频率和开关可单独调整。
+
+“db2 小波去噪”开关默认关闭。启用后，后端直接重构 A4，等价于 A11 与 D11 至 D5 的总和。
+500 Hz 采样时，按参考脚本的尺度换算标注约为 0–20.8 Hz。小波频带相互重叠，这个范围适合做对照实验，仍可能保留直流、低频漂移，或因强工频干扰产生混叠。
 历史窗口达到 48 个采样点前，短启动数据会先原样通过。可在 `.env` 中设置
 `EEG_DB2_DENOISE=true` 改为服务启动时默认开启，页面仍可随时切换。
+
+## 测试
+
+在 `lsl_EEG` 目录运行 Python 测试。浏览器测试需要 Node.js、Playwright 和 Microsoft Edge。
+
+```powershell
+python -m unittest discover -s tests
+npm install --no-save --no-package-lock playwright
+node tests/channel-resize-test.cjs
+node tests/display-filter-test.cjs
+node tests/waveform-render-test.cjs
+```
 
 ## 离线检测接口
 

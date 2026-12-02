@@ -1,4 +1,4 @@
-const { chromium } = require('C:/Users/23563/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
+const { chromium } = require('playwright');
 const fs = require('fs');
 const assert = require('assert');
 const path = require('path');
@@ -23,6 +23,9 @@ const path = require('path');
             window.fetch = async () => ({ ok: true, json: async () => ({ display_name: 'test', permissions: [] }) });
         });
         await page.goto('http://eeg.test/');
+        for (const type of ['highpass', 'lowpass', 'notch']) {
+            await page.locator(`#filter-${type}`).click();
+        }
         const result = await page.evaluate(() => {
             const msg = { type: 'data', eeg: Array.from({ length: 16 }, () => [1, 2]), timestamps: [0, 0.008], stats: { total_samples: 200, dropped_packets: 0 } };
             for (let i = 0; i < 100; i++) window.__socket.onmessage({ data: JSON.stringify(msg) });
@@ -33,7 +36,7 @@ const path = require('path');
         const after = await page.evaluate(() => window.__strokes);
         console.log('strokes during burst:', result.strokes, 'after:', after);
         assert(after > result.strokes, 'coalesced draw should run after the burst');
-        assert.match(await page.locator('#status-ch0').textContent(), /0\.50 uVrms/, 'waveform statistics use the received samples');
+        assert.match(await page.locator('#status-ch8').textContent(), /0\.50 uVrms/, 'waveform statistics use the received samples');
         assert.strictEqual((await page.locator('#stat-samples').textContent()).replace(/,/g, ''), '200');
         console.log('PASS: burst data retained and rendering deferred');
     } finally { await browser.close(); }

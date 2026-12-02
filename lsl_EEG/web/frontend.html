@@ -382,7 +382,7 @@
         .chart-container {
             display: flex;
             flex-direction: column;
-            overflow-y: auto; /* Allow scrolling for the whole middle panel */
+            overflow-y: hidden;
             overflow-x: hidden;
             padding: 0;
             padding-bottom: 1rem;
@@ -456,13 +456,12 @@
         .filter-feedback { color: #ffb6a8; font-size: .72rem; }
 
         .eeg-display {
-            /* flex: 1;  Removed to allow auto-height */
+            flex: 1 1 0;
             display: flex;
             flex-direction: column;
             min-height: 0;
-            overflow: visible; /* Allow content to flow */
+            overflow: hidden;
             position: relative;
-            flex-shrink: 0;
         }
         
         /* Gradient overlay on chart edges to soften them */
@@ -477,8 +476,11 @@
         }
 
         .eeg-channels {
-            /* flex: 1; Removed */
-            overflow-y: visible; /* Don't scroll internally */
+            flex: 1 1 0;
+            min-height: 0;
+            display: grid;
+            grid-template-rows: repeat(var(--visible-channels, 1), minmax(0, 1fr));
+            overflow: hidden;
             background: transparent; /* Let container bg show */
             padding-right: 2px; /* Prevent scrollbar overlap */
         }
@@ -486,44 +488,14 @@
         .eeg-channel {
             display: flex;
             align-items: stretch;
-            height: 50px; /* Slightly taller */
+            min-height: 0;
+            height: auto;
             border-bottom: 1px solid rgba(255, 255, 255, 0.03);
             position: relative;
         }
 
         .eeg-channel:hover {
             background: rgba(255, 255, 255, 0.02);
-        }
-
-        .channel-resize-handle {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: -4px;
-            height: 9px;
-            z-index: 2;
-            cursor: ns-resize;
-            touch-action: none;
-        }
-
-        .channel-resize-handle::after {
-            content: '';
-            display: block;
-            width: 36px;
-            height: 3px;
-            margin: 3px auto;
-            border-radius: 3px;
-            background: rgba(255, 255, 255, 0.3);
-        }
-
-        .channel-resize-handle:hover::after,
-        .channel-resize-handle:focus-visible::after {
-            background: #8ebcf0;
-        }
-
-        .channel-resize-handle:focus-visible {
-            outline: 2px solid #8ebcf0;
-            outline-offset: -2px;
         }
 
         .channel-label {
@@ -1031,9 +1003,9 @@
                     <label>量程</label>
                     <select id="vert-scale">
                         <option value="50">50 uV</option>
-                        <option value="100" selected>100 uV</option>
+                        <option value="100">100 uV</option>
                         <option value="200">200 uV</option>
-                        <option value="500">500 uV</option>
+                        <option value="500" selected>500 uV</option>
                         <option value="1000">1 mV</option>
                         <option value="5000">5 mV</option>
                         <option value="10000">10 mV</option>
@@ -1056,9 +1028,9 @@
             </div>
             <div class="display-filters" aria-label="波形显示滤波">
                 <span class="display-filters-title">显示滤波</span>
-                <div class="display-filter"><button id="filter-highpass" type="button" aria-pressed="false" aria-label="高通滤波" title="点击开启或关闭高通滤波">∿↗</button><label for="filter-highpass-hz">高通</label><input id="filter-highpass-hz" type="number" min="0.01" step="0.1" value="0.3"> <label for="filter-highpass-hz">Hz</label></div>
-                <div class="display-filter"><button id="filter-lowpass" type="button" aria-pressed="false" aria-label="低通滤波" title="点击开启或关闭低通滤波">∿↘</button><label for="filter-lowpass-hz">低通</label><input id="filter-lowpass-hz" type="number" min="0.01" step="0.1" value="60"> <label for="filter-lowpass-hz">Hz</label></div>
-                <div class="display-filter"><button id="filter-notch" type="button" aria-pressed="false" aria-label="陷波滤波" title="点击开启或关闭陷波滤波">∨</button><label for="filter-notch-hz">陷波</label><input id="filter-notch-hz" type="number" min="0.01" step="1" value="50"> <label for="filter-notch-hz">Hz</label></div>
+                <div class="display-filter"><button id="filter-highpass" type="button" aria-pressed="true" aria-label="高通滤波" title="点击开启或关闭高通滤波">∿↗</button><label for="filter-highpass-hz">高通</label><input id="filter-highpass-hz" type="number" min="0.01" step="0.1" value="0.3"> <label for="filter-highpass-hz">Hz</label></div>
+                <div class="display-filter"><button id="filter-lowpass" type="button" aria-pressed="true" aria-label="低通滤波" title="点击开启或关闭低通滤波">∿↘</button><label for="filter-lowpass-hz">低通</label><input id="filter-lowpass-hz" type="number" min="0.01" step="0.1" value="60"> <label for="filter-lowpass-hz">Hz</label></div>
+                <div class="display-filter"><button id="filter-notch" type="button" aria-pressed="true" aria-label="陷波滤波" title="点击开启或关闭陷波滤波">∨</button><label for="filter-notch-hz">陷波</label><input id="filter-notch-hz" type="number" min="0.01" step="1" value="50"> <label for="filter-notch-hz">Hz</label></div>
                 <div class="display-filter"><button id="filter-wavelet" type="button" aria-pressed="false" aria-label="db2 小波去噪" title="点击切换后端 db2 小波重构，保留 A11 与 D11 至 D5">db2</button><label for="filter-wavelet">小波去噪</label><span id="wavelet-status" class="filter-state">已关闭</span></div>
                 <span id="filter-feedback" class="filter-feedback" role="status" aria-live="polite"></span>
             </div>
@@ -1203,7 +1175,7 @@
             sampleRate: 125,
             channelLabels: ['Fp1', 'Fp2', 'F4', 'Fz', 'F3', 'T7', 'C3', 'Cz', 'C4', 'T8', 'P4', 'Pz', 'P3', 'O1', 'Oz', 'O2'],
             timeWindowSeconds: 5,
-            vertScale: 100,     // EEG display scale in uV (+/- this value)
+            vertScale: 500,     // EEG display scale in uV (+/- this value)
             gain: 1,            // Gain multiplier for display (1 = raw values)
             channelColors: [
                 '#ff6b6b', '#ffa502', '#ffd43b', '#69db7c',
@@ -1270,9 +1242,9 @@
         let timeBuffer = [];
         let maxBufferSize = CONFIG.sampleRate * CONFIG.timeWindowSeconds;
         const filterSettings = {
-            highpass: { enabled: false, frequency: 0.3 },
-            lowpass: { enabled: false, frequency: 60 },
-            notch: { enabled: false, frequency: 50 }
+            highpass: { enabled: true, frequency: 0.3 },
+            lowpass: { enabled: true, frequency: 60 },
+            notch: { enabled: true, frequency: 50 }
         };
         let filterStages = [];
         let filterStates = Array.from({ length: CONFIG.numChannels }, () => []);
@@ -1426,6 +1398,7 @@
             const normalized = labels.slice(0, CONFIG.numChannels).map((label, index) => label || `通道${index + 1}`);
             if (JSON.stringify(normalized) === JSON.stringify(CONFIG.channelLabels)) return;
             CONFIG.channelLabels = normalized;
+            if (!channelSelectionTouched) channelEnabled = defaultChannelSelection(normalized);
             initChart();
         }
 
@@ -1478,11 +1451,10 @@
         let channelCanvases = [];
         let channelContexts = [];
         let channelStats = [];
-        let channelEnabled = Array(CONFIG.numChannels).fill(true);
-        const channelHeights = Array(CONFIG.numChannels).fill(50);
-        const MIN_CHANNEL_HEIGHT = 40;
-        const MAX_CHANNEL_HEIGHT = 400;
-
+        const DEFAULT_CHANNELS = new Set(['C4', 'O1', 'O2', 'Oz']);
+        const defaultChannelSelection = labels => labels.map(label => DEFAULT_CHANNELS.has(String(label).trim()));
+        let channelEnabled = defaultChannelSelection(CONFIG.channelLabels);
+        let channelSelectionTouched = false;
         function resizeChannelCanvas(channelIndex) {
             const canvas = channelCanvases[channelIndex];
             const ctx = channelContexts[channelIndex];
@@ -1491,41 +1463,6 @@
             canvas.width = Math.round(rect.width * 2);
             canvas.height = Math.round(rect.height * 2);
             ctx.setTransform(2, 0, 0, 2, 0, 0);
-        }
-
-        function setChannelHeight(channelIndex, height) {
-            const row = document.getElementById(`channel-row-${channelIndex}`);
-            if (!row) return;
-            const nextHeight = Math.round(Math.max(MIN_CHANNEL_HEIGHT, Math.min(MAX_CHANNEL_HEIGHT, height)));
-            channelHeights[channelIndex] = nextHeight;
-            row.style.height = `${nextHeight}px`;
-            row.querySelector('.channel-resize-handle').setAttribute('aria-valuenow', String(nextHeight));
-            resizeChannelCanvas(channelIndex);
-            drawChannel(channelIndex);
-        }
-
-        function setupChannelResize(handle, channelIndex) {
-            handle.addEventListener('pointerdown', event => {
-                if (event.button !== 0) return;
-                event.preventDefault();
-                const startY = event.clientY;
-                const startHeight = channelHeights[channelIndex];
-                handle.setPointerCapture(event.pointerId);
-                const onMove = move => setChannelHeight(channelIndex, startHeight + move.clientY - startY);
-                const onEnd = () => {
-                    handle.removeEventListener('pointermove', onMove);
-                    handle.removeEventListener('pointerup', onEnd);
-                    handle.removeEventListener('pointercancel', onEnd);
-                };
-                handle.addEventListener('pointermove', onMove);
-                handle.addEventListener('pointerup', onEnd);
-                handle.addEventListener('pointercancel', onEnd);
-            });
-            handle.addEventListener('keydown', event => {
-                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-                event.preventDefault();
-                setChannelHeight(channelIndex, channelHeights[channelIndex] + (event.key === 'ArrowDown' ? 10 : -10));
-            });
         }
 
         function syncChannelSelector() {
@@ -1548,6 +1485,7 @@
             channelEnabled = Array.from({ length: CONFIG.numChannels }, (_, index) =>
                 Boolean(selector.querySelector(`option[value="${index}"]`)?.selected)
             );
+            channelSelectionTouched = true;
             initChart();
         }
 
@@ -1558,6 +1496,8 @@
             channelContexts = [];
             channelStats = [];
             syncChannelSelector();
+            const visibleChannelCount = Math.max(1, channelEnabled.filter(Boolean).length);
+            container.style.setProperty('--visible-channels', String(visibleChannelCount));
 
             for (let i = 0; i < CONFIG.numChannels; i++) {
                 if (!channelEnabled[i]) {
@@ -1577,7 +1517,6 @@
                 const row = document.createElement('div');
                 row.className = 'eeg-channel';
                 row.id = `channel-row-${i}`;
-                row.style.height = `${channelHeights[i]}px`;
                 row.innerHTML = `
                     <div class="channel-label">
                         <div class="channel-num" style="background: ${CONFIG.channelColors[i]}">${CONFIG.channelLabels[i] || i + 1}</div>
@@ -1593,12 +1532,8 @@
                         <span class="not-railed">未超量程 0%</span>
                         <span class="rms">0.00 uVrms</span>
                     </div>
-                    <div class="channel-resize-handle" data-resize-channel="${i}" role="separator" tabindex="0" aria-orientation="horizontal" aria-valuemin="${MIN_CHANNEL_HEIGHT}" aria-valuemax="${MAX_CHANNEL_HEIGHT}" aria-valuenow="${channelHeights[i]}" title="上下拖动调整通道高度（也可使用方向键）"></div>
                 `;
                 container.appendChild(row);
-                const handle = row.querySelector('.channel-resize-handle');
-                handle.setAttribute('aria-label', `调整${CONFIG.channelLabels[i] || `通道${i + 1}`}波形高度`);
-                setupChannelResize(handle, i);
 
                 // Get canvas and context
                 const canvas = document.getElementById(`canvas-ch${i}`);
@@ -1616,6 +1551,7 @@
 
             // Update time axis labels
             updateTimeLabels();
+            requestAnimationFrame(resizeCanvases);
         }
 
         function updateTimeLabels() {
@@ -2122,6 +2058,7 @@
 
         elements.clearBtn.onclick = clearChart;
 
+        rebuildDisplayFilters();
         initChart();
         connectWebSocket();
 
